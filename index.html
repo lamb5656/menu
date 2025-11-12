@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>献立ルーレット (Vanilla)</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --card: #ffffff;
+      --ink: #1f2937;
+      --ink-2: #6b7280;
+      --ink-3: #9ca3af;
+      --accent: #111827;
+      --border: #e5e7eb;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    header {
+      position: sticky; top: 0; z-index: 10;
+      backdrop-filter: saturate(180%) blur(8px);
+      background: rgba(255,255,255,.75); border-bottom: 1px solid var(--border);
+    }
+    .wrap { max-width: 1024px; margin: 0 auto; padding: 12px 16px; }
+    h1 { font-size: 22px; margin: 8px 0; font-weight: 800; }
+    h2 { font-size: 18px; margin: 0; font-weight: 700; }
+    h3 { font-size: 16px; margin: 0; font-weight: 700; }
+
+    .note { color: var(--ink-2); font-size: 12px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+    .sec { padding: 16px; margin: 16px 0; }
+
+    .grid { display: grid; gap: 12px; }
+    @media (min-width: 768px) { .grid-3 { grid-template-columns: repeat(3, 1fr); } .grid-2 { grid-template-columns: repeat(2, 1fr);} }
+
+    .row { display: flex; align-items: center; gap: 8px; }
+    .row.sb { justify-content: space-between; }
+
+    input[type="range"] { width: 100%; }
+    input[type="number"], input[type="text"] { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+
+    .btn { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border-radius: 999px; border:1px solid var(--border); background:#fff; cursor:pointer; }
+    .btn.primary { background: var(--accent); color:#fff; border-color: var(--accent); }
+    .btn:active { transform: translateY(1px); }
+
+    .chips { display:flex; flex-wrap:wrap; gap:8px; }
+    .chip { padding:6px 12px; border-radius:999px; border:1px solid var(--border); background:#fff; font-size: 13px; cursor:pointer; }
+    .chip.on { background:#111827; color:#fff; }
+
+    .day { padding: 12px; }
+    .day .hdr { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .badgelock { font-size: 11px; background:#fef3c7; border:1px solid #fde68a; color:#92400e; border-radius:999px; padding:2px 8px; }
+
+    .meal { padding: 12px; }
+    .meal .meta { color: var(--ink-2); font-size: 13px; }
+
+    .dishes { display:grid; gap:12px; }
+    @media (min-width: 768px){ .dishes { grid-template-columns: repeat(2, 1fr);} }
+
+    .dish { border:1px solid var(--border); border-radius: 14px; background:#fff; padding: 10px; }
+    .dish .hdr { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+    .dish .title { font-weight: 700; font-size: 16px; }
+    .dish .sub { color: var(--ink-3); font-size: 12px; }
+    .tags { margin-top: 4px; display:flex; flex-wrap:wrap; gap:6px; }
+    .tag { font-size: 11px; background:#f3f4f6; padding:2px 8px; border-radius:999px; }
+    .kv { color: var(--ink-2); font-size: 13px; margin-top: 6px; }
+
+    .shop-grid { display:grid; gap:8px; }
+    @media (min-width: 768px){ .shop-grid { grid-template-columns: repeat(2, 1fr);} }
+    .shop-item { display:flex; align-items:center; justify-content:space-between; border:1px solid var(--border); border-radius:12px; padding:8px 12px; background:#fff; }
+    .shop-item .cat { color: var(--ink-3); font-size: 12px; }
+
+    footer { color: var(--ink-3); text-align:center; font-size: 12px; padding: 32px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap row sb">
+      <h1>献立ルーレット</h1>
+      <div id="universe" class="note"></div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card sec">
+      <div class="grid grid-3">
+        <div>
+          <label class="note">日数</label>
+          <div class="row" style="margin-top:6px">
+            <input id="days" type="range" min="1" max="14" value="7" />
+            <span id="daysLabel" style="width:48px;text-align:right">7日</span>
+          </div>
+        </div>
+        
+        </div>
+        <div>
+          <label class="note">シード</label>
+          <div class="row" style="margin-top:6px">
+            <input id="seed" type="number" />
+            <button id="randSeed" class="btn">🎲</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div class="note" style="margin-bottom:6px">料理文化 (複数選択 / 未選択=すべて)</div>
+        <div id="cuisineChips" class="chips"></div>
+      </div>
+
+      <div class="grid grid-3" style="margin-top:12px">
+        <label class="row"><input id="veg" type="checkbox"/> ベジ(乳卵可)</label>
+        <label class="row"><input id="pes" type="checkbox"/> ペスカタリアン</label>
+        <div class="row" style="align-items: center;">
+          <span class="note">除外食材(カンマ区切り)</span>
+          <input id="exclude" type="text" placeholder="例: 豚, ピーナッツ" />
+        </div>
+      </div>
+
+      <div class="row" style="flex-wrap:wrap; gap:8px; margin-top:12px">
+        <button id="btnReshuffle" class="btn primary">今の条件で再抽選</button>
+      </div>
+    </section>
+
+    <section id="plans" class="grid"></section>
+
+    <section class="card sec">
+      <div class="row sb">
+        <h2>買い物リスト</h2>
+        <button id="btnSaveShopping" class="btn">保存(JSON)</button>
+      </div>
+      <div id="shopping" class="shop-grid" style="margin-top:10px"></div>
+    </section>
+
+    <section class="sec note card">
+      <h3>ヒント</h3>
+      <ul>
+        <li>複数の料理文化をONにするとミックス抽選に。</li>
+        <li>ベジ/ペスカ/除外食材で絞り込み可能。</li>
+        <li>各日の「ロック」で固定→全体再抽選でも保持。</li>
+        <li>「大規模データ」ボタンで数千〜万件規模の料理JSONを生成。</li>
+        <li>シード値を固定すると結果の再現ができる。</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>© Menu Roulette – Vanilla HTML + JS + CSS</footer>
+
+  <script>
+  // ===== 乱数/ユーティリティ =====
+  function createLCG(seed){ let s = (seed>>>0)||123456789; return ()=>{ s = (Math.imul(1664525,s)+1013904223)>>>0; return s/2**32; }; }
+  function pick(rng, arr){ return arr[Math.floor(rng()*arr.length)]; }
+  function chance(rng, p){ return rng()<p; }
+  function clamp(n,a,b){ return Math.max(a, Math.min(b,n)); }
+  function uidFrom(parts){ const s=parts.join('|'); let h=2166136261>>>0; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619);} return 'id_'+(h>>>0).toString(16); }
+
+  // ===== データ =====
+  const BASE_SEASONINGS=["塩","胡椒","砂糖","醤油","みりん","酒","味噌","酢","にんにく","生姜","ごま油","オリーブオイル","バター","唐辛子","カレー粉","ガラムマサラ","クミン","パプリカ","レモン","ヨーグルト","トマトペースト"];
+  const ING_CATS={"鶏もも":"精肉","鶏むね":"精肉","豚ロース":"精肉","豚こま":"精肉","牛薄切り":"精肉","合い挽き":"精肉","ラム":"精肉","鮭":"鮮魚","サバ":"鮮魚","アジ":"鮮魚","鯖":"鮮魚","マグロ":"鮮魚","タラ":"鮮魚","エビ":"鮮魚","イカ":"鮮魚","ホタテ":"鮮魚","豆腐":"豆・卵・乳","厚揚げ":"豆・卵・乳","大豆ミート":"豆・卵・乳","卵":"豆・卵・乳","チーズ":"豆・卵・乳","ヨーグルト":"豆・卵・乳","玉ねぎ":"野菜","にんじん":"野菜","じゃがいも":"野菜","ねぎ":"野菜","小松菜":"野菜","ほうれん草":"野菜","なす":"野菜","ピーマン":"野菜","キャベツ":"野菜","白菜":"野菜","トマト":"野菜","きゅうり":"野菜","レタス":"野菜","ブロッコリー":"野菜","しめじ":"野菜","舞茸":"野菜","えのき":"野菜","しいたけ":"野菜","米":"主食","パン":"主食","バゲット":"主食","うどん":"主食","そば":"主食","中華麺":"主食","パスタ":"主食","米粉":"主食","ナン":"主食","トルティーヤ":"主食"};
+  const CUISINES=["Japanese","Chinese","Korean","Thai","Vietnamese","Indian","Italian","French","Spanish","Mexican","American","Middle Eastern","Mediterranean","Greek","Turkish","Moroccan","Ethiopian","British","German","Brazilian"];
+  const J_PROTEINS=["鶏もも","鶏むね","豚ロース","豚こま","牛薄切り","鮭","サバ","アジ","豆腐","厚揚げ"];
+  const J_METHODS=["照り焼き","味噌焼き","しょうが焼き","塩麹焼き","柚子胡椒焼き","竜田揚げ","唐揚げ","南蛮漬け","煮付け","塩焼き"];
+  const J_SIDES=["ほうれん草の胡麻和え","ひじき煮","きんぴらごぼう","冷奴","ポテトサラダ","小松菜おひたし","だし巻き卵","きゅうりの浅漬け","なすの煮浸し","もやしナムル"];
+  const J_SOUPS=["豆腐とわかめの味噌汁","なめこと豆腐の味噌汁","豚汁","しじみの味噌汁","白菜と油揚げの味噌汁","根菜たっぷり味噌汁","なすとみょうがの味噌汁"];
+  const J_RICE=["白ごはん","雑穀ごはん","炊き込みご飯(きのこ)","炊き込みご飯(鶏ごぼう)"];
+  const J_DON=["親子丼","牛丼","カツ丼","天丼","海鮮丼","ねぎとろ丼","豚キムチ丼"];
+  const J_NOODLES=["きつねうどん","肉うどん","月見そば","ざるそば","味噌ラーメン","醤油ラーメン","塩ラーメン"];
+  const IT_PASTA={shapes:["スパゲッティ","ペンネ","リングイネ","タリアテッレ"], sauces:["トマトソース","アラビアータ","ボロネーゼ","カルボナーラ","ジェノベーゼ","アマトリチャーナ"]};
+  const IT_SIDES=["カプレーゼ","グリーンサラダ","ミネストローネ","ブルスケッタ"];
+  const CN_MAIN=["回鍋肉","麻婆豆腐","青椒肉絲","酢豚","油淋鶏","黒酢豚","八宝菜","エビチリ","よだれ鶏"];
+  const CN_STAPLE=["白米","チャーハン","中華粥","花巻"];
+  const CN_SOUP=["酸辣湯","卵スープ","ワンタンスープ"];
+  const IN_CURRY=["バターチキンカレー","ほうれん草のパニール","ダルタルカ(豆カレー)","チキンティッカマサラ","チャナマサラ"];
+  const IN_STAPLE=["ナン","バスマティライス","チャパティ"];
+  const IN_SIDE=["ライタ","サモサ","タンドリーチキン(前菜)"];
+  const MX_MAIN=["タコス","ブリトー","エンチラーダ","ケサディーヤ","ポソレ"];
+  const MX_STAPLE=["トルティーヤ","ライムライス"];
+  const MX_SIDE=["ワカモレ","サルサ&チップス","黒豆サラダ"];
+  const US_MAIN=["チーズバーガー","BBQプルドポークサンド","フライドチキン","チリコンカン"];
+  const US_SIDE=["コールスロー","マッシュポテト","コーンスープ","シーザーサラダ"];
+  const KR_MAIN=["ビビンバ","プルコギ","スンドゥブ","キムチチゲ","ヤンニョムチキン"];
+  const KR_STAPLE=["白米","雑穀米"];
+  const KR_SIDE=["キムチ","ナムル盛り","韓国海苔"];
+  const TH_MAIN=["ガパオライス","グリーンカレー","パッタイ","トムヤムクン"];
+  const VN_MAIN=["フォー(鶏)","フォー(牛)","ブンチャー","バインミー"];
+  const ME_MAIN=["ケバブ","ファラフェルプレート","フムス&ピタ","シャクシュカ"];
+  const VEG_MAINS=["豆腐ステーキ きのこ餡","ひよこ豆カレー","ラタトゥイユ","茄子のトマトパスタ","ベジタコス","ファラフェルラップ"];
+
+  // ===== 料理生成 =====
+  function calcCalories(base,varc,rng){ const v=(rng()*2-1)*varc; return Math.max(80, Math.round(base+v)); }
+  function dish(rng,name,cuisine,course,baseIngredients,tags=[],timeBase=20,timeVar=10,kcalBase=450,kcalVar=120,method){
+    const time=clamp(Math.round(timeBase+(rng()*2-1)*timeVar),5,120);
+    const calories=calcCalories(kcalBase,kcalVar,rng);
+    const id=uidFrom([name,cuisine,course]);
+    const ingredients=Array.from(new Set([...baseIngredients, ...BASE_SEASONINGS.slice(0,3+Math.floor(rng()*4))]));
+    return {id,name,cuisine,course,tags,time,calories,ingredients,method};
+  }
+  function genJapaneseTeishoku(rng){
+    let mainName; const pr=pick(rng,J_PROTEINS), md=pick(rng,J_METHODS);
+    if (chance(rng,0.4)) mainName=pick(rng,J_DON); else if (chance(rng,0.25)) mainName=pick(rng,J_NOODLES); else mainName=`${pr}の${md}`;
+    const main=dish(rng,mainName,'Japanese','main',[pr,'玉ねぎ','ねぎ'], md.match(/揚げ|唐揚げ|天/)?[]:[],20,8,520,150,md);
+    const side=dish(rng,pick(rng,J_SIDES),'Japanese','side',['にんじん','ごぼう','小松菜','ごま'],['vegetarian'],12,5,160,60,'副菜');
+    const soup=dish(rng,pick(rng,J_SOUPS),'Japanese','soup',['豆腐','わかめ','ねぎ'],[],10,4,120,40,'汁物');
+    const staple=dish(rng,pick(rng,J_RICE),'Japanese','staple',['米'],['gluten-free'],0,0,280,40,'主食');
+    return {name:'和定食セット', cuisine:'Japanese', dishes:[main,side,soup,staple]};
+  }
+  function genItalianSet(rng){
+    const shape=pick(rng,IT_PASTA.shapes), sauce=pick(rng,IT_PASTA.sauces);
+    const main=dish(rng,`${shape}の${sauce}`,'Italian','main',['パスタ','トマト','にんにく','玉ねぎ'], sauce==='ジェノベーゼ'?['vegetarian']:[],18,6,600,120,'茹でる/和える');
+    const sideOrSoup=chance(rng,0.5)? dish(rng, pick(rng,IT_SIDES),'Italian','side',['トマト','バジル','バゲット'],['vegetarian'],10,4,180,60) : dish(rng,'ミネストローネ','Italian','soup',['にんじん','玉ねぎ','セロリ'],['vegetarian'],20,5,150,50);
+    const staple=dish(rng,'バゲット','Italian','staple',['バゲット'],[],0,0,260,40);
+    return {name:'パスタセット', cuisine:'Italian', dishes:[main,sideOrSoup,staple]};
+  }
+  function genChineseSet(rng){
+    const mainName=pick(rng,CN_MAIN);
+    const main=dish(rng,mainName,'Chinese','main',['豚こま','ピーマン','玉ねぎ'], mainName.includes('麻婆')?['spicy']:[],16,6,650,150,'炒め');
+    const soup=dish(rng,pick(rng,CN_SOUP),'Chinese','soup',['卵','ねぎ'],[],8,3,120,40);
+    const staple=dish(rng,pick(rng,CN_STAPLE),'Chinese','staple',['米'],[],0,0,280,40);
+    return {name:'中華セット', cuisine:'Chinese', dishes:[main,soup,staple]};
+  }
+  function genIndianSet(rng){
+    const c=pick(rng,IN_CURRY);
+    const main=dish(rng,c,'Indian','main',['玉ねぎ','トマト','にんにく','生姜'],['spicy'],25,8,700,160,'煮込み');
+    const staple=dish(rng,pick(rng,IN_STAPLE),'Indian','staple',['ナン'],[],0,0,320,60);
+    const side=dish(rng,pick(rng,IN_SIDE),'Indian','side',['ヨーグルト','きゅうり'],[],8,3,140,40);
+    return {name:'インドカレーセット', cuisine:'Indian', dishes:[main,side,staple]};
+  }
+  function genMexicanSet(rng){
+    const mainBase=pick(rng,MX_MAIN);
+    const main=dish(rng,mainBase,'Mexican','main',['牛薄切り','トマト','玉ねぎ'],['spicy'],15,6,620,140,'焼く/包む');
+    const side=dish(rng,pick(rng,MX_SIDE),'Mexican','side',['アボカド','トマト','玉ねぎ'],['vegetarian'],8,3,180,60);
+    const staple=dish(rng,pick(rng,MX_STAPLE),'Mexican','staple',['トルティーヤ'],[],0,0,250,40);
+    return {name:'メキシカンセット', cuisine:'Mexican', dishes:[main,side,staple]};
+  }
+  function genKoreanSet(rng){
+    const mainName=pick(rng,KR_MAIN);
+    const main=dish(rng,mainName,'Korean','main',['牛薄切り','にんにく','コチュジャン'],['spicy'],18,6,600,130,'炒め/煮込み');
+    const side=dish(rng,pick(rng,KR_SIDE),'Korean','side',['キムチ'],['spicy'],0,0,60,20);
+    const staple=dish(rng,pick(rng,KR_STAPLE),'Korean','staple',['米'],[],0,0,290,40);
+    return {name:'韓国セット', cuisine:'Korean', dishes:[main,side,staple]};
+  }
+  function genThaiSet(rng){
+    const mainName=pick(rng,TH_MAIN);
+    const main=dish(rng,mainName,'Thai','main',['鶏むね','バジル','唐辛子'],['spicy'],14,5,580,140,'炒め/スープ');
+    const side=dish(rng,'パクチーサラダ','Thai','side',['パクチー','ライム'],['vegetarian'],5,2,80,20);
+    return {name:'タイごはんセット', cuisine:'Thai', dishes:[main,side]};
+  }
+  function genVietnameseSet(rng){
+    const mainName=pick(rng,VN_MAIN);
+    const main=dish(rng,mainName,'Vietnamese','main',['鶏むね','米麺','香草'],[],12,4,520,120,'茹で/スープ/サンド');
+    const side=dish(rng,'生春巻き','Vietnamese','side',['ライスペーパー','エビ','香草'],[],8,3,180,50);
+    return {name:'ベトナムセット', cuisine:'Vietnamese', dishes:[main,side]};
+  }
+  function genMiddleEastSet(rng){
+    const mainName=pick(rng,ME_MAIN);
+    const main=dish(rng,mainName,'Middle Eastern','main',['ひよこ豆','ごまペースト'], mainName!=='ケバブ'?['vegetarian']:[],16,6,600,140,'焼き/揚げ/煮込み');
+    const staple=dish(rng,'ピタ','Middle Eastern','staple',['パン'],[],0,0,240,40);
+    const side=dish(rng,'タブレ','Middle Eastern','side',['パセリ','クスクス','レモン'],['vegetarian'],10,4,160,50);
+    return {name:'中東プレート', cuisine:'Middle Eastern', dishes:[main,side,staple]};
+  }
+  function genVegSet(rng){
+    const mainName=pick(rng,VEG_MAINS);
+    const main=dish(rng,mainName,'Vegetarian','main',['豆腐','トマト','玉ねぎ'],['vegetarian'],15,6,520,100,'焼く/煮る');
+    const side=dish(rng,'グリーンサラダ','Vegetarian','side',['レタス','きゅうり','トマト'],['vegetarian'],5,2,90,30);
+    return {name:'ベジタリアンセット', cuisine:'Vegetarian', dishes:[main,side]};
+  }
+  const SET_GENERATORS={
+    'Japanese':[genJapaneseTeishoku], 'Italian':[genItalianSet], 'Chinese':[genChineseSet], 'Indian':[genIndianSet], 'Mexican':[genMexicanSet], 'Korean':[genKoreanSet], 'Thai':[genThaiSet], 'Vietnamese':[genVietnameseSet], 'Middle Eastern':[genMiddleEastSet], 'Vegetarian':[genVegSet]
+  };
+
+  function estimateUniverseCount(){
+    const jp=J_PROTEINS.length*J_METHODS.length+J_DON.length+J_NOODLES.length;
+    const it=IT_PASTA.shapes.length*IT_PASTA.sauces.length;
+    const cn=CN_MAIN.length*CN_SOUP.length*CN_STAPLE.length;
+    const total=jp+it+cn+IN_CURRY.length*IN_STAPLE.length+MX_MAIN.length*MX_STAPLE.length+KR_MAIN.length*KR_STAPLE.length+TH_MAIN.length+VN_MAIN.length+ME_MAIN.length+VEG_MAINS.length;
+    return total*3;
+  }
+
+  // ===== フィルタ =====
+  function acceptDish(d,f){
+    /* cuisine filter is applied only at MEAL level (allow mixed dishes like Italian + baguette) */
+    if (f.vegetarian && !(d.tags||[]).includes('vegetarian')) return false;
+    if (f.pescatarian && !((d.tags||[]).includes('pescatarian') || (d.cuisine==='Japanese' && /鮭|サバ|アジ|海鮮/.test(d.name)))) return false;
+    /* time filter removed */
+    if ((f.excludeWords||[]).length){
+      const hay=(d.name+' '+(d.ingredients||[]).join(' ')).toLowerCase();
+      for (const w of f.excludeWords){ if (w && hay.includes(String(w).toLowerCase())) return false; }
+    }
+    return true;
+  }
+  function acceptMeal(m,f){ if (f.cuisines.length && !f.cuisines.includes(m.cuisine)) return false; return m.dishes.every(d=>acceptDish(d,f)); }
+
+  // ===== プラン生成 =====
+  function randomMeal(rng, filters){
+    const pool=(filters.cuisines.length?filters.cuisines:CUISINES).filter(c=>SET_GENERATORS[c]);
+    const cuisine=pick(rng, pool);
+    const gens=SET_GENERATORS[cuisine];
+    for (let i=0;i<10;i++){ const meal = pick(rng, gens)(rng); if (acceptMeal(meal, filters)) return meal; }
+    return genJapaneseTeishoku(rng);
+  }
+  function buildWeekPlan(rng, days, filters, prev){
+    const out=[]; for(let i=0;i<days;i++){ const old=prev && prev[i]; if (old && old.locked) out.push(old); else out.push({ day:`Day ${i+1}`, meal: randomMeal(rng,filters) }); } return out;
+  }
+
+  // ===== ショッピングリスト =====
+  function buildShoppingList(plans){ const map=new Map();
+    for(const p of plans||[]){ if(!p||!p.meal) continue; for(const d of p.meal.dishes){ for(const ing of (d.ingredients||[])){ if(!ing) continue; map.set(ing, (map.get(ing)||0)+1); } } }
+    const entries=[]; for(const [name,count] of map){ const cat = ING_CATS[name] || (BASE_SEASONINGS.includes(name)?'調味料':'その他'); entries.push({name,count,cat}); }
+    entries.sort((a,b)=> a.cat===b.cat ? a.name.localeCompare(b.name) : a.cat.localeCompare(b.cat));
+    return entries;
+  }
+
+  // ===== JSON 入出力 =====
+  function downloadJSON(filename, data){ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=filename; a.click(); URL.revokeObjectURL(url); }
+  function dumpLargeDataset(rng, nMeals=6000, filters){ const dishMap=new Map(); for(let i=0;i<nMeals;i++){ const meal=randomMeal(rng,filters); for(const d of meal.dishes) dishMap.set(d.id,d); } return Array.from(dishMap.values()); }
+
+  // ===== 状態 & UI =====
+  const state={ seed: Math.floor(Math.random()*1e9), days:7, filters:{ cuisines:[], vegetarian:false, pescatarian:false, excludeWords:[] }, plans:[], favIds: [] };
+  try{ state.favIds = JSON.parse(localStorage.getItem('favIds')||'[]'); }catch{}
+
+  const el = {
+    days: document.getElementById('days'), daysLabel: document.getElementById('daysLabel'),
+    
+    seed: document.getElementById('seed'), randSeed: document.getElementById('randSeed'),
+    veg: document.getElementById('veg'), pes: document.getElementById('pes'), exclude: document.getElementById('exclude'),
+    cuisineChips: document.getElementById('cuisineChips'), plans: document.getElementById('plans'),
+    btnReshuffle: document.getElementById('btnReshuffle'), btnDump: document.getElementById('btnDump'), btnSavePlan: document.getElementById('btnSavePlan'), fileImport: document.getElementById('fileImport'),
+    btnSaveShopping: document.getElementById('btnSaveShopping'), shopping: document.getElementById('shopping'),
+    universe: document.getElementById('universe'),
+  };
+
+  function setSeed(v){ state.seed = Number(v)||0; el.seed.value=state.seed; rngRef = createLCG(state.seed); }
+  let rngRef = createLCG(state.seed);
+
+  function initControls(){
+    el.days.value = state.days; el.daysLabel.textContent = state.days+'日';
+    
+    el.seed.value = state.seed;
+
+    // cuisines chips
+    const list=['Japanese','Italian','Chinese','Indian','Mexican','Korean','Thai','Vietnamese','Middle Eastern','Vegetarian'];
+    el.cuisineChips.innerHTML='';
+    for (const c of list){ const b=document.createElement('button'); b.className='chip'; b.textContent=c; b.dataset.cuisine=c; b.onclick=()=>{ const idx=state.filters.cuisines.indexOf(c); if(idx>=0) state.filters.cuisines.splice(idx,1); else state.filters.cuisines.push(c); renderCuisineChips(); partialReshuffle(); }; el.cuisineChips.appendChild(b); }
+    renderCuisineChips();
+
+    el.days.oninput = () => { state.days = parseInt(el.days.value); el.daysLabel.textContent = state.days+'日'; partialReshuffle(); };
+    
+    el.seed.onchange = () => { setSeed(el.seed.value); partialReshuffle(true); };
+    el.randSeed.onclick = () => { setSeed(Math.floor(Math.random()*1e9)); partialReshuffle(true); };
+
+    el.veg.onchange = () => { state.filters.vegetarian = el.veg.checked; partialReshuffle(); };
+    el.pes.onchange = () => { state.filters.pescatarian = el.pes.checked; partialReshuffle(); };
+    el.exclude.oninput = () => { state.filters.excludeWords = el.exclude.value.split(',').map(s=>s.trim()).filter(Boolean); partialReshuffle(); };
+
+    el.btnReshuffle.onclick = () => partialReshuffle();
+    el.btnDump.onclick = () => { const data = dumpLargeDataset(rngRef, 6000, state.filters); downloadJSON('menus-dataset.json', data); };
+    el.btnSavePlan.onclick = () => downloadJSON('plans.json', state.plans);
+    el.fileImport.onchange = (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try{ const json = JSON.parse(String(r.result)); if(Array.isArray(json)){ const meal = { name:'インポートされた料理', cuisine:'Mixed', dishes: json }; state.plans = [{ day:'Imported', meal }]; render(); } }catch{ alert('JSON読み込みに失敗しました'); } }; r.readAsText(f); };
+    el.btnSaveShopping.onclick = () => { const shopping = buildShoppingList(state.plans); downloadJSON('shopping-list.json', shopping); };
+
+    el.universe.textContent = 'テンプレ組合せ推定: ≈ ' + estimateUniverseCount().toLocaleString() + ' 種類';
+  }
+
+  function renderCuisineChips(){
+    const buttons = el.cuisineChips.querySelectorAll('button.chip');
+    buttons.forEach(b=>{ const on = state.filters.cuisines.includes(b.dataset.cuisine); b.classList.toggle('on', on); });
+  }
+
+  function partialReshuffle(resetAll){
+    if (resetAll){ state.plans = []; }
+    state.plans = buildWeekPlan(rngRef, state.days, state.filters, state.plans);
+    render();
+  }
+
+  function render(){
+    // plans
+    el.plans.innerHTML = '';
+    for (let i=0;i<state.days;i++){
+      const p = state.plans[i] || { day: `Day ${i+1}`, meal: randomMeal(rngRef, state.filters) };
+      state.plans[i]=p;
+      const day = document.createElement('section'); day.className='card day';
+      const hdr = document.createElement('div'); hdr.className='hdr';
+      const left = document.createElement('div'); left.className='row';
+      const ttl = document.createElement('h2'); ttl.textContent = p.day; left.appendChild(ttl);
+      if (p.locked){ const lockBadge=document.createElement('span'); lockBadge.className='badgelock'; lockBadge.textContent='LOCK'; left.appendChild(lockBadge); }
+      hdr.appendChild(left);
+      const right = document.createElement('div'); right.className='row';
+      const bLock = document.createElement('button'); bLock.className='btn'; bLock.textContent = p.locked?'ロック解除':'ロック'; bLock.onclick = () => { p.locked = !p.locked; render(); };
+      const bReroll = document.createElement('button'); bReroll.className='btn'; bReroll.textContent='この日のみ再抽選'; bReroll.onclick=()=>{ p.meal = randomMeal(rngRef, state.filters); render(); };
+      const mainId = p.meal && (p.meal.dishes.find(d=>d.course==='main')?.id || p.meal.dishes[0]?.id);
+      const bFav = document.createElement('button'); bFav.className='btn'; bFav.textContent = mainId && state.favIds.includes(mainId) ? '★お気に入り' : '☆お気に入り'; bFav.onclick=()=>{
+        const key = p.meal && (p.meal.dishes.find(d=>d.course==='main')?.id || p.meal.dishes[0]?.id);
+        if(!key) return; const idx=state.favIds.indexOf(key); if(idx>=0) state.favIds.splice(idx,1); else state.favIds.push(key);
+        localStorage.setItem('favIds', JSON.stringify(state.favIds)); render();
+      };
+      right.append(bLock,bReroll,bFav); hdr.appendChild(right); day.appendChild(hdr);
+
+      if (p.meal){ day.appendChild(renderMealCard(p.meal)); }
+      el.plans.appendChild(day);
+    }
+
+    // shopping
+    const shop = buildShoppingList(state.plans);
+    el.shopping.innerHTML = '';
+    for (const s of shop){
+      const row = document.createElement('div'); row.className='shop-item';
+      const l = document.createElement('div'); const n=document.createElement('div'); n.textContent=s.name; n.style.fontWeight='600';
+      const c=document.createElement('div'); c.className='cat'; c.textContent=s.cat; l.append(n,c);
+      const r = document.createElement('div'); r.textContent = '×'+s.count;
+      row.append(l,r); el.shopping.appendChild(row);
+    }
+  }
+
+  function renderMealCard(meal){
+    const wrap=document.createElement('div'); wrap.className='card meal';
+    const hdr=document.createElement('div'); hdr.className='row sb';
+    const title=document.createElement('h3'); title.textContent=meal.name; hdr.appendChild(title);
+    const kcal=meal.dishes.reduce((s,d)=>s+d.calories,0); const time=Math.max(...meal.dishes.map(d=>d.time));
+    const meta=document.createElement('div'); meta.className='meta'; meta.textContent = `${meal.cuisine} · ⏱ ${time}分 · ≈${kcal}kcal`; hdr.appendChild(meta);
+    wrap.appendChild(hdr);
+    const grid=document.createElement('div'); grid.className='dishes';
+    for(const d of meal.dishes){ grid.appendChild(renderDish(d)); }
+    wrap.appendChild(grid);
+    return wrap;
+  }
+  function renderDish(d){
+    const card=document.createElement('div'); card.className='dish';
+    const hdr=document.createElement('div'); hdr.className='hdr';
+    const tt=document.createElement('div'); tt.className='title'; tt.textContent=d.name; hdr.appendChild(tt);
+    const sub=document.createElement('div'); sub.className='sub'; sub.textContent=`${d.cuisine} · ${d.course}`; hdr.appendChild(sub);
+    card.appendChild(hdr);
+    if ((d.tags||[]).length){ const tg=document.createElement('div'); tg.className='tags'; for (const t of d.tags){ const s=document.createElement('span'); s.className='tag'; s.textContent=t; tg.appendChild(s);} card.appendChild(tg); }
+    const kv1=document.createElement('div'); kv1.className='kv'; kv1.textContent=`⏱ ${d.time}分 · ≈${d.calories}kcal`; card.appendChild(kv1);
+    const kv2=document.createElement('div'); kv2.className='kv'; kv2.innerHTML='<b>材料:</b> '+(d.ingredients||[]).join(', '); card.appendChild(kv2);
+    if (d.method){ const kv3=document.createElement('div'); kv3.className='kv'; kv3.textContent='調理: '+d.method; card.appendChild(kv3); }
+    return card;
+  }
+
+  // ===== 初期化 =====
+  initControls();
+  state.plans = buildWeekPlan(rngRef, state.days, state.filters);
+  render();
+  </script>
+</body>
+</html>
